@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>نموذج تسجيل وعرض البيانات</title>
+<style>
+body {
+    font-family: 'Cairo', sans-serif;
+    background: linear-gradient(135deg,#667eea,#764ba2);
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    flex-direction:column;
+    min-height:100vh;
+    margin:0;
+}
+.container {
+    background: rgba(255,255,255,0.15);
+    backdrop-filter: blur(15px);
+    padding:30px;
+    border-radius:20px;
+    width: 90%;
+    max-width:500px;
+    color:white;
+    box-shadow:0 10px 30px rgba(0,0,0,0.2);
+}
+input, button {
+    width:calc(100% - 20px);
+    padding:10px;
+    margin-bottom:15px;
+    border-radius:10px;
+    border:none;
+    outline:none;
+    font-size:14px;
+}
+button {
+    width: 100%;
+    font-weight:bold;
+    background:white;
+    color:#764ba2;
+    cursor:pointer;
+    transition:0.3s;
+}
+button:disabled {
+    opacity:0.6;
+    cursor:not-allowed;
+}
+button:hover:not(:disabled){transform:scale(1.05);}
+#message{margin-bottom:10px;text-align:center;font-weight:bold;}
+#loading, #loading_delete, #loading_get_all{display:none;text-align:center;margin-bottom:10px;direction: rtl;}
+table{width:100%;border-collapse:collapse;margin-top:20px;color:white;}
+th, td{border:1px solid rgba(255,255,255,0.5);padding:8px;text-align:center;}
+th{background:rgba(255,255,255,0.2);}
+.delete-btn{
+    background: #ff4d4d;
+    border: none;
+    padding: 6px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 16px;
+    transition: 0.2s ease;
+}
+
+.actions {
+    display: flex;
+    justify-content: center;gap: 10px;}
+
+.edit-btn{
+    background: #4da6ff;
+    border: none;
+    padding: 6px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 16px;
+    margin-right: 4px;
+    transition: 0.2s ease;
+}
+
+.edit-btn:hover, .delete-btn:hover{
+    transform: scale(1.1);
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <h2>تسجيل البيانات</h2>
+  <div id="message"></div>
+  <div id="loading">⏳ جاري الحفظ...</div>
+  <input type="text" id="name" placeholder="الاسم الكامل">
+  <input type="text" id="phone" placeholder="رقم الهاتف">
+  <input type="text" id="address" placeholder="مكان السكن">
+  <button id="saveBtn">حفظ البيانات</button>
+
+  <div id="loading_get_all">جاري إحضار البيانات المسجلة...</div>
+  <h3>البيانات المسجلة</h3>
+  <div id="loading_delete">جاري الحذف ...</div>
+
+  <table id="dataTable">
+    <thead>
+      <tr><th>الاسم</th><th>الهاتف</th><th>مكان السكن</th><th>التاريخ</th><th></th></tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</div>
+
+<script>
+const saveBtn = document.getElementById("saveBtn");
+const message = document.getElementById("message");
+const loading = document.getElementById("loading");
+const loading_delete = document.getElementById("loading_delete");
+const loading_get_all = document.getElementById("loading_get_all");
+const tableBody = document.querySelector("#dataTable tbody");
+const WEB_APP_URL = "url_of_google_script_here";
+
+function renderTable(rows){
+    tableBody.innerHTML = "";
+
+    rows.forEach(r => {
+        const tr = document.createElement("tr");
+
+        tr.innerHTML = `
+            <td>${r.Name}</td>
+            <td>${r.Phone}</td>
+            <td>${r.Address}</td>
+            <td>${new Date(r.Date).toLocaleString()}</td>
+            <td class="actions">
+                <button class="edit-btn" onclick="editRow(${r.rowNumber}, '${r.Name}', '${r.Phone}', '${r.Address}')">✏️</button>
+                <button class="delete-btn" onclick="deleteRow(${r.rowNumber})">🗑️</button>
+            </td>
+        `;
+
+        tableBody.appendChild(tr);
+    });
+}
+
+function fetchData() {
+    loading_get_all.style.display="block";
+  fetch(WEB_APP_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    body: new URLSearchParams({
+      action: "get"
+    })
+  })
+  .then(res => res.json())
+  .then(data => {
+    if (data.success) {
+        renderTable(data.rows);
+        loading.style.display="none";
+        loading_delete.style.display="none";
+        message.innerText="";
+        loading_get_all.style.display="none";
+    }
+  })
+  .catch(err => console.error(err));
+}
+
+let currentEditRow = null;
+
+function editRow(rowNumber, name, phone, address) {
+    document.getElementById("name").value = name;
+    document.getElementById("phone").value = phone;
+    document.getElementById("address").value = address;
+
+    currentEditRow = rowNumber;
+    saveBtn.innerText = "تحديث";
+}
+
+
+function deleteRow(rowNumber){
+    loading_delete.style.display="block";
+    if(!confirm("هل أنت متأكد من الحذف؟")) return;
+
+    fetch(WEB_APP_URL, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/x-www-form-urlencoded"
+        },
+        body: new URLSearchParams({
+            action: "delete",
+            rowNumber
+        })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if(data.success){
+            fetchData();
+        } else {
+            alert(data.message);
+        }
+    });
+}
+
+saveBtn.addEventListener("click",()=>{
+    const name=document.getElementById("name").value.trim();
+    const phone=document.getElementById("phone").value.trim();
+    const address=document.getElementById("address").value.trim();
+
+    if(!name||!phone||!address){
+        message.innerText="⚠️ جميع الحقول مطلوبة";
+        return;
+    }
+
+    saveBtn.disabled=true;
+    loading.style.display="block";
+    message.innerText="";
+
+    const actionType = currentEditRow ? "update" : "add";
+    const params = new URLSearchParams({ action: actionType, name, phone, address });
+
+    if (currentEditRow) params.append("rowNumber", currentEditRow);
+
+    fetch(WEB_APP_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: params
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.success) {
+            fetchData();
+            document.getElementById("name").value = "";
+            document.getElementById("phone").value = "";
+            document.getElementById("address").value = "";
+            message.innerText = currentEditRow ? "✅ تم التحديث" : "";
+            currentEditRow = null;
+            saveBtn.innerText = "حفظ";
+        } else {
+            message.innerText = data.message;
+        }
+    })
+    .finally(() => {
+        saveBtn.disabled = false;
+    });
+});
+
+fetchData();
+</script>
+</body>
+</html>
